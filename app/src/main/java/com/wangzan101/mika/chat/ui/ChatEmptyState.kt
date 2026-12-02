@@ -2,7 +2,6 @@ package com.wangzan101.mika.chat.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -50,15 +48,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.settings.RecommendedTask
-import com.wangzan101.mika.ui.theme.MikaShapes
+import com.wangzan101.mika.R
 import com.wangzan101.mika.ui.theme.MikaIcons
-import com.wangzan101.mika.ui.components.MikaLogo
 import com.wangzan101.mika.i18n.uiLocale
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
@@ -88,22 +86,22 @@ internal fun EmptyState(
     val ideas by produceState<EmptyIdeas?>(null, seed) {
         value = withContext(Dispatchers.IO) { loadEmptyIdeas(context, kotlin.random.Random(seed)) }
     }
-    Column(modifier.fillMaxSize()) {
-        // 问候放在上方约三分之一处,下面紧跟推广卡;剩下的空间留给底部两条滚动示例
-        Spacer(Modifier.weight(0.55f))
-        Column(Modifier.fillMaxWidth().padding(horizontal = ComposerInset)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MikaLogo(26.dp, Modifier.border(0.5.dp, c.edge, RoundedCornerShape(8.dp)), corner = 8.dp)
-                Text(remember(conversation) { todayLabel() }, style = MikaType.Caption, color = c.ink3)
+    Column(modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            ThreadDivider(remember(conversation) { todayLabel() }, Modifier.padding(top = 12.dp, bottom = 18.dp))
+            ThreadMessage(false) {
+                Column(Modifier.background(c.threadAnswer, ThreadBubble).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text(ChatCopy.greeting(hour), style = MikaType.Title, color = c.ink)
+                    Text(ChatCopy.EMPTY_VALUE, Modifier.padding(top = 4.dp), style = MikaType.Body, color = c.ink2)
+                }
             }
-            Text(ChatCopy.greeting(hour), Modifier.padding(top = 14.dp), style = EmptyGreeting, color = c.ink)
-            Text(ChatCopy.EMPTY_VALUE, Modifier.padding(top = 6.dp), style = EmptyLead, color = c.ink3)
         }
         ideas?.featured?.takeIf { it.isNotEmpty() }?.let { featured ->
-            Spacer(Modifier.height(22.dp))
+            Text(stringResource(R.string.recommendations_title), Modifier.padding(start = ComposerInset, top = 26.dp, bottom = 8.dp),
+                style = MikaType.Label, color = c.ink2)
             FeaturedPager(featured, reduceMotion, onSend)
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(20.dp))
         ideas?.rows?.forEachIndexed { i, row ->
             MarqueeRow(row, reverse = i % 2 == 1, animate = !reduceMotion, onPick = onPick, modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp))
         }
@@ -150,7 +148,7 @@ private fun FeaturedCard(idea: Idea, onPick: (RecommendedTask) -> Unit) {
     // 浅灰底、不描边,和底部的示例胶囊同一种材质;副标题是一句说明,点了直接把完整提示词发出去
     val blurb = idea.blurb ?: idea.task.prompt.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     Row(
-        Modifier.fillMaxWidth().clip(FeaturedShape).background(c.fill)
+        Modifier.fillMaxWidth().clip(FeaturedShape).background(c.threadBar)
             .clickable(role = Role.Button) { onPick(idea.task) }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -160,7 +158,7 @@ private fun FeaturedCard(idea: Idea, onPick: (RecommendedTask) -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(idea.task.title, style = MikaType.BodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (blurb.isNotEmpty()) {
-                Text(blurb, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(blurb, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         // 点卡片直接发出去,所以右边是发送的样子(和输入框的发送键同形,小一号),不是「进下一页」的箭头

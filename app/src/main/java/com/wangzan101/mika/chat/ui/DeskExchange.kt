@@ -41,7 +41,7 @@ internal fun LazyListScope.deskExchange(
     joinedAbove: Boolean = false, joinedBelow: Boolean = false,
 ) {
     if (ex.goal.isNotEmpty()) item("u$index") {
-        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId, key = "u$index") }
+        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId, key = "u$index", atMs = ex.timeMs) }
     }
     item("r$index") {
         JumpHighlight(highlightKey == "r$index", reduceMotion) { DeskReply(ex, "r$index", reduceMotion, joinedAbove, joinedBelow) }
@@ -58,7 +58,8 @@ private fun DeskReply(ex: Exchange, key: String, reduceMotion: Boolean, joinedAb
     val c = MikaTheme.colors
     val text = ex.deskReply.orEmpty()
     val working = ex.status == ExchangeStatus.Working
-    Column(Modifier.fillMaxWidth().padding(bottom = if (joinedBelow) JoinedReplyGap else ReplyGap).testTag("desk-reply")) {
+    ThreadMessage(false, Modifier.padding(bottom = if (joinedBelow) JoinedReplyGap else ReplyGap).testTag("desk-reply"),
+        continued = joinedAbove, atMs = ex.timeMs.takeIf { ex.goal.isEmpty() }) {
         ex.deskTool?.let { tool ->
             Text(
                 tool, Modifier.padding(bottom = 4.dp).background(c.fill, MikaShapes.Chip).padding(horizontal = 8.dp, vertical = 1.dp),
@@ -66,8 +67,8 @@ private fun DeskReply(ex: Exchange, key: String, reduceMotion: Boolean, joinedAb
             )
         }
         when {
-            text.isNotBlank() && working -> MarkdownText(text, AnswerText.copy(color = c.ink), Modifier.answerSurface(joinedAbove), streaming = true)
-            text.isNotBlank() -> AnswerArea(key, text, Modifier.answerSurface(joinedAbove)) { MarkdownText(text, AnswerText.copy(color = c.ink)) }
+            text.isNotBlank() && working -> MarkdownText(text, AnswerText.copy(color = c.ink), Modifier.answerSurface(), streaming = true)
+            text.isNotBlank() -> AnswerArea(key, text, Modifier.answerSurface()) { MarkdownText(text, AnswerText.copy(color = c.ink)) }
             working -> Thinking(reduceMotion)
         }
         if (ex.status is ExchangeStatus.Failed) {

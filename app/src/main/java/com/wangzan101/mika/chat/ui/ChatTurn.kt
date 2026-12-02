@@ -114,7 +114,7 @@ internal fun LazyListScope.exchange(
         return
     }
     if (ex.goal.isNotEmpty()) item("u$index") {
-        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId, key = "u$index") }
+        JumpHighlight(highlightKey == "u$index", reduceMotion) { UserBubble(ex.goal, conversationId, key = "u$index", atMs = ex.timeMs) }
     }
     val paused = ex.status is ExchangeStatus.Paused || ex.status is ExchangeStatus.WaitingUnlock ||
         ex.status is ExchangeStatus.NeedsTakeover || ex.status is ExchangeStatus.NeedsConfirmation ||
@@ -173,51 +173,52 @@ internal fun ExchangeStatus.isActive() =
     this !is ExchangeStatus.Done && this !is ExchangeStatus.Failed && this !is ExchangeStatus.Cancelled
 
 /**
- * 用户的话:淡蓝底气泡(深字),圆角 20、右下尾角 6,最宽八成。[note] 是插话的去向。
+ * 用户的话与 Mika 共用头像列。正文用强调色气泡，[note] 是插话的去向。
  * 带着用户此刻的屏幕时上面是截图缩略图和「你此刻的屏幕 · App · 时刻」,附言在下面的气泡里(见 [UserMessage])。
  * 带着附件时上面是照片格子和文件卡片(见 [SentAttachments]),点开在 App 里的查看页看;写的话在下面另起一个气泡,路径那几行不显示。
  * 引用了前面的消息时最上面是引的那条(见 [SentQuote])。长按气泡弹出复制 / 引用 / 选择文字([key] 认是哪一条,见 [MessageArea])。
  * 在浏览器页上对着一页问的,最上面是「网页 · 网站」和选中的字(见 [SentPage]),页面说明那几行不显示。
  */
 @Composable
-internal fun UserBubble(text: String, conversationId: String?, note: String? = null, key: String = "") {
+internal fun UserBubble(text: String, conversationId: String?, note: String? = null, key: String = "", atMs: Long? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val paged = remember(text) { AttachedPage.parse(text) }
     val quoted = remember(text) { QuoteMessage.parse(paged.words) }
     val attached = remember(text) { AttachmentMessage.parse(quoted.words) }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), contentAlignment = Alignment.CenterEnd) {
-        val max = maxWidth * 0.8f
-        Column(horizontalAlignment = Alignment.End) {
-            paged.page?.let { SentPage(it, max) }
-            quoted.quote?.let { SentQuote(it, max) }
-            if (attached.hasAttachments) {
-                SentAttachments(attached, conversationId, max) { item ->
-                    val id = conversationId ?: return@SentAttachments
-                    scope.launch { if (!AttachFiles.openSent(context, id, item.path)) Toast.makeText(context, AttachCopy.GONE, Toast.LENGTH_SHORT).show() }
+    ThreadMessage(true, Modifier.padding(top = 8.dp, bottom = 14.dp), atMs = atMs) {
+        BoxWithConstraints {
+            val max = minOf(maxWidth, 520.dp)
+            Column {
+                paged.page?.let { SentPage(it, max) }
+                quoted.quote?.let { SentQuote(it, max) }
+                if (attached.hasAttachments) {
+                    SentAttachments(attached, conversationId, max) { item ->
+                        val id = conversationId ?: return@SentAttachments
+                        scope.launch { if (!AttachFiles.openSent(context, id, item.path)) Toast.makeText(context, AttachCopy.GONE, Toast.LENGTH_SHORT).show() }
+                    }
                 }
-            }
-            if (attached.hasAttachments && attached.words.isNotEmpty()) Spacer(Modifier.size(6.dp))
-            if ((!attached.hasAttachments || attached.words.isNotEmpty()) && (paged.page == null || quoted.words.isNotEmpty())) UserMessage(conversationId, attached.words.takeIf { attached.hasAttachments } ?: quoted.words, ChatThumbWidth) { words ->
-                // 用户气泡是实色淡强调色 + 深字:选中的底色用稍浓一点的强调色,把手仍是强调色(画在气泡外面)
-                val colors = MikaTheme.colors
-                val bubble = colors.userBubble
-                CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.3f))) {
-                    MessageArea(
-                        key, QuoteMessage.From.You, words, "selectable-user",
-                        Modifier.widthIn(max = max).background(bubble, MikaShapes.UserBubble),
-                        lifted = { LiftedMessage(MikaShapes.UserBubble, bubble) { UserBubbleText(words) } },
-                    ) { UserBubbleText(words) }
+                if (attached.hasAttachments && attached.words.isNotEmpty()) Spacer(Modifier.size(6.dp))
+                if ((!attached.hasAttachments || attached.words.isNotEmpty()) && (paged.page == null || quoted.words.isNotEmpty())) UserMessage(conversationId, attached.words.takeIf { attached.hasAttachments } ?: quoted.words, ChatThumbWidth) { words ->
+                    val colors = MikaTheme.colors
+                    val bubble = colors.threadAccent
+                    CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(bubble, colors.threadOnAccent.copy(alpha = 0.3f))) {
+                        MessageArea(
+                            key, QuoteMessage.From.You, words, "selectable-user",
+                            Modifier.widthIn(max = max).background(bubble, ThreadBubble),
+                            lifted = { LiftedMessage(ThreadBubble, bubble) { UserBubbleText(words) } },
+                        ) { UserBubbleText(words) }
+                    }
                 }
+                note?.let { Text(it, Modifier.padding(top = 3.dp, start = 4.dp), style = MikaType.Hint, color = MikaTheme.colors.ink2) }
             }
-            note?.let { Text(it, Modifier.padding(top = 3.dp, end = 4.dp), style = MikaType.Hint, color = MikaTheme.colors.ink3) }
         }
     }
 }
 
 @Composable
 private fun UserBubbleText(words: String) {
-    Text(words, Modifier.padding(horizontal = 13.dp, vertical = 9.dp), style = BubbleText, color = MikaTheme.colors.ink)
+    Text(words, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = BubbleText, color = MikaTheme.colors.threadOnAccent)
 }
 
 /** 长按抬起的那条消息:[color] 底、带阴影;太长时(最高半屏)只露开头,下面裁掉。 */
@@ -235,10 +236,9 @@ private val ChatThumbWidth = 110.dp
 /** 正在生成的回答:和完成后的回答一样放在淡灰底上。 */
 @Composable
 private fun DraftText(text: String, generating: Boolean) {
-    MarkdownText(
-        text, AnswerText.copy(color = MikaTheme.colors.ink),
-        Modifier.padding(bottom = ReplyGap).answerSurface(), streaming = generating,
-    )
+    ThreadMessage(false, Modifier.padding(bottom = ReplyGap)) {
+        MarkdownText(text, AnswerText.copy(color = MikaTheme.colors.ink), Modifier.answerSurface(), streaming = generating)
+    }
 }
 
 /** 结束后插话收成的弱化小字:右对齐、比正文淡一点点,紧跟用户消息下面,和主回答区分主从。 */
@@ -275,7 +275,7 @@ internal fun AnswerArea(key: String, answer: String, modifier: Modifier, content
     MessageArea(
         key, QuoteMessage.From.Mika, plain, "selectable-answer", modifier,
         lifted = {
-            LiftedMessage(MikaShapes.AnswerBubble, MikaTheme.colors.surface) {
+            LiftedMessage(ThreadBubble, MikaTheme.colors.threadAnswer) {
                 MarkdownText(answer, AnswerText.copy(color = MikaTheme.colors.ink), Modifier.padding(horizontal = 14.dp, vertical = 12.dp), streaming = false)
             }
         },
@@ -286,13 +286,11 @@ internal fun AnswerArea(key: String, answer: String, modifier: Modifier, content
 internal val ReplyGap = 8.dp
 
 /**
- * Mika 回答的底:浅色下是浅灰实色,深色下是亮一级的实色;不叠透明、不加阴影。左下尾角。
- * 短的贴着字宽,长的铺满;前台回话、汇报、旧式回答都用这一种。
+ * Mika 回答与头像在同一侧收角，连续回话靠间距分组。
  */
 @Composable
-internal fun Modifier.answerSurface(joinedAbove: Boolean = false): Modifier =
-    background(MikaTheme.colors.answer, if (joinedAbove) MikaShapes.AnswerBubbleJoined else MikaShapes.AnswerBubble)
-        .padding(horizontal = 13.dp, vertical = 10.dp)
+internal fun Modifier.answerSurface(): Modifier =
+    background(MikaTheme.colors.threadAnswer, ThreadBubble).padding(horizontal = 14.dp, vertical = 10.dp)
 
 /** Mika 连发时两条回话之间的距离。 */
 internal val JoinedReplyGap = 3.dp

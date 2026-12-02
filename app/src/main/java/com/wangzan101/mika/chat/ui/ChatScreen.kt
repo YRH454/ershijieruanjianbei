@@ -3,7 +3,6 @@ package com.wangzan101.mika.chat.ui
 import androidx.compose.foundation.gestures.scrollBy
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.ui.components.DirectionalIcon
-import com.wangzan101.mika.ui.components.GlassSurface
 import com.wangzan101.mika.voicecall.ui.CallRecordsSheet
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -19,7 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -47,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -80,10 +79,8 @@ import com.wangzan101.mika.ui.components.rememberGlassBackdrop
 import com.wangzan101.mika.ui.components.scrollListToBottom
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaMotion
-import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import com.wangzan101.mika.ui.theme.WordmarkWeight
 import com.wangzan101.mika.voice.HoldToTalk
 import com.wangzan101.mika.voice.VoiceSource
 import kotlinx.coroutines.Job
@@ -102,7 +99,7 @@ import com.wangzan101.mika.voice.ui.voiceDim
 import com.wangzan101.mika.workflow.ui.WorkflowsScreen
 
 /**
- * 对话页:顶栏(左边打开侧栏、中间对话标题和此刻在做什么、右边新对话),对话在顶栏和玻璃输入栏之间滚动。
+ * 对话页：作者头像列位于起始边，消息在带频道名的顶栏和两行输入区之间滚动。
  * 进行中是一行状态加一条竖线步骤,不套卡片;要你处理时停在当前步,下面一张白卡;完成后过程收成一行,回答直接排在背景上。
  * Agent 的虚拟屏以悬浮小窗([AgentPip])盖在对话上,不占布局。
  */
@@ -435,12 +432,14 @@ fun ChatScreen(
             ) {
                 if (emptyConversation) {
                     item("empty") {
-                        EmptyState(ui.conversationId, Modifier.fillParentMaxHeight(), reduceMotion = reduceMotion, onPick = pickTask, onSend = sendTask)
+                        EmptyState(ui.conversationId, reduceMotion = reduceMotion, onPick = pickTask, onSend = sendTask)
                     }
                 }
                 ui.exchanges.forEachIndexed { i, ex ->
                     callMarkRows(calls.before(i), highlightKey, reduceMotion)
-                    timeMarkAt(ui.exchanges, i, calls)?.let { at -> item(timeMarkKey(i)) { TimeMarkLine(at, timeMarkKey(i)) } }
+                    timeMarkAt(ui.exchanges, i, calls)?.let { at ->
+                        item(timeMarkKey(i)) { TimeMarkLine(at, timeMarkKey(i), ui.exchanges.getOrNull(i - 1)?.timeMs) }
+                    }
                     val backgroundNote = i == ui.exchanges.lastIndex && ui.operatingPhone && !screenDocked
                     exchange(
                         i, ex, ui.conversationId, ui.takeoverStage, vm, reduceMotion, backgroundNote, openRun, kept,
@@ -472,65 +471,54 @@ fun ChatScreen(
             }
         }
 
-        // 状态栏和顶栏后面从页面底色淡出到透明:往上滚的内容不和时间、电量叠在一起
-        val topFade = MikaTheme.colors.bg.let { bg -> remember(bg) { Brush.verticalGradient(0f to bg, 0.4f to bg, 1f to bg.copy(alpha = 0f)) } }
-        Column(Modifier.behindMenu(menuOpen) { lift.value }.background(topFade).onSizeChanged { topHeight = it.height }) {
-            // 悬浮玻璃三块:左组(菜单、新对话) / 标题 / 右组(通话、更多),不铺一整条
-            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
-                // 标题按整行居中,不跟着两边挤
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                ) {
-                    // 左右各一块玻璃,组里几个图标共用这一块底:左边菜单 + 新对话,右边通话 + 更多
-                    GlassSurface(backdrop = backdrop, modifier = Modifier.align(Alignment.CenterStart), shape = TopBarShape) {
-                        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // 别的对话里还有任务在跑(并行时):菜单右上角一个小圆点,侧栏「进行中」里能切过去
-                            if (!adaptive.hasNavigation || screenDocked) {
-                                TopBarIcon(MikaIcons.Menu, stringResource(R.string.chat_menu), "chat-menu", badge = others.isNotEmpty(), onClick = onOpenDrawer)
-                            }
-                            TopBarIcon(MikaIcons.New, stringResource(R.string.chat_new), "chat-new", enabled = vm.canSwitch()) { vm.newConversation() }
-                        }
+        val status = ChatCopy.subtitle(last, null)
+        val waiting = status?.second == ChatCopy.Tone.Warn || ui.deskTasks.any { it.state == DeskTaskPhase.NeedsYou }
+        val subtitle = when {
+            waiting -> status?.takeIf { it.second == ChatCopy.Tone.Warn }?.first ?: stringResource(R.string.chat_waiting_for_you)
+            status != null -> status.first
+            ui.deskTasks.any { it.state == DeskTaskPhase.Running } -> stringResource(R.string.chat_working)
+            else -> stringResource(R.string.chat_channel_subtitle)
+        }
+        // Give both button groups equal space; a long project or conversation title cannot cover an action.
+        val showMenu = !adaptive.hasNavigation || screenDocked
+        val sideWidth = if (showMenu || onVoiceCall != null) 96.dp else 48.dp
+        Column(
+            Modifier.fillMaxWidth().behindMenu(menuOpen) { lift.value }.background(c.threadBar)
+                .onSizeChanged { topHeight = it.height }.windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.width(sideWidth), verticalAlignment = Alignment.CenterVertically) {
+                    if (showMenu) {
+                        TopBarIcon(MikaIcons.Menu, stringResource(R.string.chat_menu), "chat-menu",
+                            badge = others.isNotEmpty(), onClick = onOpenDrawer)
                     }
-                    GlassSurface(backdrop = backdrop, modifier = Modifier.align(Alignment.Center), shape = TopBarShape) {
-                        Row(Modifier.clip(TopBarShape).clickable(role = Role.Button, onClickLabel = stringResource(R.string.chat_usage_title)) { showUsage = true }
-                            .testTag("chat-usage-title").height(MikaSize.IconButton + 4.dp).padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(ChatCopy.APP_TITLE, style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink, maxLines = 1)
-                        }
-                    }
-                    GlassSurface(backdrop = backdrop, modifier = Modifier.align(Alignment.CenterEnd), shape = TopBarShape) {
-                        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // 语音通话是整段对话的事,入口放顶栏,不挤在输入框里
-                            if (onVoiceCall != null) {
-                                TopBarIcon(MikaIcons.Handset, stringResource(R.string.voicecall_menu), "chat-call", onClick = onVoiceCall)
-                            }
-                            ChatMoreMenu(
-                                backdrop, canSwitch = vm.canSwitch(),
-                                onNew = { vm.newConversation() },
-                                onRecords = { showRecords = true },
-                                onTasks = { showTasks = true },
-                                onCallSettings = openCallSettings,
-                                bare = true,
-                            )
-                        }
-                    }
+                    TopBarIcon(MikaIcons.New, stringResource(R.string.chat_new), "chat-new", enabled = vm.canSwitch()) { vm.newConversation() }
                 }
-                if (currentProject != null) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        GlassSurface(backdrop = backdrop, modifier = Modifier.testTag("chat-project-pill")) {
-                            Row(
-                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(MikaIcons.Folder, stringResource(R.string.chat_project_shared), Modifier.size(12.dp), tint = c.ink2)
-                                Text(currentProject.name, style = MikaType.Hint, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+                Column(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(TopBarShape)
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chat_usage_title)) { showUsage = true }
+                        .testTag("chat-usage-title").padding(horizontal = 2.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("#" + ChatCopy.APP_TITLE, style = MikaType.Title, color = c.ink, maxLines = 1)
+                    Text(subtitle, style = MikaType.Hint, color = if (waiting) c.warn else c.ink2,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(Modifier.width(sideWidth), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (onVoiceCall != null) {
+                        TopBarIcon(MikaIcons.Handset, stringResource(R.string.voicecall_menu), "chat-call", onClick = onVoiceCall)
                     }
+                    ChatMoreMenu(backdrop, canSwitch = vm.canSwitch(), onNew = { vm.newConversation() },
+                        onRecords = { showRecords = true }, onTasks = { showTasks = true }, onCallSettings = openCallSettings, bare = true)
+                }
+            }
+            if (currentProject != null) {
+                Row(Modifier.testTag("chat-project-pill").padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(MikaIcons.Folder, stringResource(R.string.chat_project_shared), Modifier.size(12.dp), tint = c.ink2)
+                    Text(currentProject.name, style = MikaType.Hint, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

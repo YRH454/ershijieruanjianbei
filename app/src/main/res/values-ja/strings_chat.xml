@@ -331,4 +331,6 @@
     <string name="chat_example_share_title">Mika を友だちにシェア</string>
     <string name="chat_example_share_blurb">役立ちそうな友だちに紹介</string>
     <string name="chat_example_share">Mika のプロジェクトリンク https://github.com/wangzan101/mika を友だちにシェアして、スマホを代わりに操作してくれると伝えて</string>
+    <string name="chat_author_self">あなた</string>
+    <string name="chat_channel_subtitle">スマホアシスタント</string>
 </resources>

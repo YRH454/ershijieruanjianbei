@@ -331,4 +331,6 @@
     <string name="chat_example_share_title">Mika\'yı bir arkadaşınla paylaş</string>
     <string name="chat_example_share_blurb">İşine yarayacak birine öner</string>
     <string name="chat_example_share">Mika proje bağlantısını https://github.com/wangzan101/mika bir arkadaşınla paylaş ve telefonu onun yerine kullanabildiğini söyle.</string>
+    <string name="chat_author_self">Sen</string>
+    <string name="chat_channel_subtitle">Mobil asistan</string>
 </resources>

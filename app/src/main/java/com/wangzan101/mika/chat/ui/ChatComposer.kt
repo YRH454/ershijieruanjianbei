@@ -4,9 +4,9 @@ import com.wangzan101.mika.cap.sandbox.AttachmentFailure
 import com.wangzan101.mika.cap.sandbox.AttachmentFailureReason
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.ui.components.keepsKeyboard
-import com.wangzan101.mika.ui.components.pageBackground
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,7 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +51,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -56,7 +61,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.ui.components.GlassBackdrop
-import com.wangzan101.mika.ui.components.GlassBar
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -74,7 +78,7 @@ import com.wangzan101.mika.voice.ui.rememberVoiceHold
 import com.wangzan101.mika.voice.ui.voiceState
 
 /**
- * 玻璃胶囊输入栏:左边「＋」,右边发送(没内容时灰);任务在跑时多一个停止,补充消息先排在输入栏上方。
+ * 两行输入区：上方写消息，下方左侧是附件和话筒，右侧是发送或停止，排队的消息在上方。
  * 聊天走前台:前台在办的事在输入栏上方一条([DeskTray]),输入栏不因为后台任务变忙。
  * 「＋」打开功能面板([onPlus],对话页里是从底部升起的列表)。待发的附件在输入栏上方一排([PendingTray])。
  */
@@ -134,8 +138,6 @@ internal fun Composer(
 ) {
     val c = MikaTheme.colors
     var fieldFocused by remember { mutableStateOf(false) }
-    // 底部从页面底色淡出到透明,输入栏是浮在上面的玻璃
-    val fade = remember(c) { Brush.verticalGradient(0f to c.bg.copy(alpha = 0f), 0.25f to c.bg, 1f to c.bg) }
     val busy = mode == ComposerMode.Busy
     val context = LocalContext.current
     // 附件功能开着就保留「＋」;此刻不能加时只提示,不展开面板
@@ -145,7 +147,6 @@ internal fun Composer(
     val keyboard = LocalSoftwareKeyboardController.current
     val field = remember { FocusRequester() }
     val ime = WindowInsets.ime
-    val nav = WindowInsets.navigationBars
     // 「松开 发送」和发送键一样直接发出
     val vh = androidx.compose.runtime.key(draftKey) { rememberVoiceHold(voice, onVoiceText, onVoiceSend?.let { send -> { text -> send(text) } }) }
     val vState = voiceState(vh)
@@ -173,9 +174,9 @@ internal fun Composer(
     val shownValue = if (fieldValue.text == text) fieldValue else TextFieldValue(text, TextRange(text.length))
     Box(
         modifier.fillMaxWidth()
-            .pageBackground(c.bg, fade)
+            .background(c.threadBar)
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            .padding(start = ComposerInset, end = ComposerInset, top = 10.dp, bottom = 6.dp),
+            .padding(start = ComposerInset, end = ComposerInset, top = 4.dp, bottom = 4.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {
             DeskTray(deskTasks, reduceMotion, backdrop, onStopTask, onTaskDetail)
@@ -218,17 +219,14 @@ internal fun Composer(
                 VoiceFloat(vh, vState, title, backdrop, reduceMotion)
             }
             Box(Modifier.fillMaxWidth()) {
-            // 实底卡片:半透明玻璃在两行身后衬的底不一致会显出两个色,输入栏不走高斯模糊
-            GlassBar(Modifier.fillMaxWidth().keepsKeyboard()) {
-                val canSend = AttachTray.canSend(text, attachments, importing)
-                // 两行:第一行纯输入,第二行按钮;字再多按钮排布也不动
-                Column(Modifier.weight(1f)) {
-                    // start 14dp:文字左缘对齐＋图标可视左缘(40dp 按钮内 20dp 图标居中,字形自身再内缩约 4dp)
-                    Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 4.dp)) {
+                Column(Modifier.fillMaxWidth().keepsKeyboard()) {
+                    val canSend = AttachTray.canSend(text, attachments, importing)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 40.dp),
+                        contentAlignment = Alignment.CenterStart) {
                         val converting = vState is HoldToTalk.State.Converting
                         if (text.isEmpty() && !converting) {
                             if (vh != null) VoicePlaceholder(mode)
-                            else Text(ChatCopy.placeholder(mode, hasHistory), style = MikaType.Body, color = c.ink3, maxLines = 1)
+                            else Text(ChatCopy.placeholder(mode, hasHistory), style = MikaType.Body, color = c.ink2, maxLines = 1)
                         }
                         BasicTextField(
                             shownValue,
@@ -237,7 +235,7 @@ internal fun Composer(
                                 .alpha(if (converting) 0f else 1f)
                                 .onFocusChanged { fieldFocused = it.isFocused },
                             textStyle = MikaType.Body.copy(color = c.ink, textDirection = TextDirection.Content),
-                            cursorBrush = SolidColor(c.accent),
+                            cursorBrush = SolidColor(c.threadAccent),
                             maxLines = 5,
                             keyboardOptions = if (sendFromIme) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                             keyboardActions = if (sendFromIme) KeyboardActions(onSend = {
@@ -255,7 +253,7 @@ internal fun Composer(
                             val label = AttachCopy.ADD
                             val blockedHint = stringResource(R.string.attach_blocked_running)
                             Box(
-                                Modifier.size(MikaSize.IconButton).clip(CircleShape)
+                                Modifier.size(48.dp).clip(CircleShape)
                                     .clickable(enabled = !importing, onClickLabel = label, onClick = {
                                         if (attachBlocked) {
                                             Toast.makeText(context, blockedHint, Toast.LENGTH_SHORT).show()
@@ -263,48 +261,45 @@ internal fun Composer(
                                     }),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(MikaIcons.Plus, label, Modifier.size(20.dp), tint = c.ink)
+                                Icon(MikaIcons.Plus, label, Modifier.size(22.dp), tint = c.threadAccent)
                             }
                         }
-                        Spacer(Modifier.weight(1f))
                         // 话筒常驻:按住才听,点一下提示按住(引擎不可用则直接弹说明页);键盘出来以后长按输入框留给系统选字
                         if (vh != null) {
                             val hint = stringResource(R.string.voice_hold_to_talk)
                             Box(
-                                Modifier.size(MikaSize.IconButton).testTag("composer-mic").holdToTalk(vh) { if (vh.engineUsable) vh.toast = hint else vh.explainUnavailable() },
+                                Modifier.size(48.dp).clip(CircleShape).testTag("composer-mic").holdToTalk(vh) { if (vh.engineUsable) vh.toast = hint else vh.explainUnavailable() },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(MikaIcons.Mic, hint, Modifier.size(MikaSize.Icon), tint = c.ink)
+                                Icon(MikaIcons.Mic, hint, Modifier.size(MikaSize.Icon), tint = c.threadAccent)
                             }
                         }
-                        // 任务在跑时没字就停止;写了字停止让位给发送,发出去的话交给当前任务
+                        Spacer(Modifier.weight(1f))
                         if (busy && !canSend) {
-                            Box(
-                                Modifier.size(MikaSize.IconButton).clip(CircleShape)
-                                    .clickable(onClickLabel = stringResource(R.string.chat_stop), onClick = onStop),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(MikaIcons.Stop, stringResource(R.string.chat_stop), Modifier.size(26.dp), tint = c.ink)
-                            }
-                        }
-                        if (!busy || canSend) {
-                            // 可发时黑底白箭头(主操作);空输入灰底灰箭头——发送是主行动,空态也有圆底和＋/话筒拉开层级,但灰箭头表明还不可用。全用 token,深色主题自动反转
-                            Box(
-                                Modifier.size(MikaSize.IconButton)
-                                    .clip(CircleShape)
-                                    .background(if (canSend) c.ink else c.neutralSoft)
-                                    .clickable(enabled = canSend, onClickLabel = stringResource(R.string.chat_send)) { onSend() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(MikaIcons.Up, stringResource(R.string.chat_send), Modifier.size(20.dp), tint = if (canSend) c.bg else c.ink3)
-                            }
-                        }
+                            ThreadComposerAction(stringResource(R.string.chat_stop), enabled = true, stop = true, onClick = onStop)
+                        } else ThreadComposerAction(stringResource(R.string.chat_send), canSend, onClick = onSend)
                     }
                 }
-            }
-            if (vh != null) VoiceBarCover(vh, vState, reduceMotion, Modifier.matchParentSize())
+                if (vh != null) VoiceBarCover(vh, vState, reduceMotion, Modifier.matchParentSize())
             }
             if (vh != null) VoiceSheetHost(vh, onPickSpeech)
         }
+    }
+}
+
+@Composable
+private fun ThreadComposerAction(label: String, enabled: Boolean, stop: Boolean = false, onClick: () -> Unit) {
+    val c = MikaTheme.colors
+    val filled = enabled && !stop
+    val outline = if (enabled) c.threadAccent else c.ink3
+    Box(
+        Modifier.widthIn(min = 76.dp).heightIn(min = 48.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }.padding(vertical = 4.dp)
+            .background(if (filled) c.threadAccent else Color.Transparent, CircleShape)
+            .border(1.dp, outline, CircleShape).padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MikaType.Label, color = if (filled) c.threadOnAccent else c.ink2)
     }
 }

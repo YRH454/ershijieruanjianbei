@@ -92,7 +92,7 @@ internal fun TopBarIcon(
 ) {
     val c = MikaTheme.colors
     Box(
-        Modifier.size(width = 44.dp, height = MikaSize.IconButton + 4.dp).clip(TopBarShape)
+        Modifier.size(48.dp).clip(TopBarShape)
             .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center,
